@@ -22,6 +22,7 @@ from pr_agent.algo.ai_handlers.business_context import counterparts
 from pr_agent.algo.ai_handlers.codex_context import Sources
 from pr_agent.algo.output_models import RawRemoteFinding, RemoteFinding
 from scripts.codex_reviews import eligible, gh, validate_coverage
+from scripts.review_comment import review_comment
 from scripts.review_panel import assess, pinned, risk, role_rules
 from scripts.review_round import EFFORT, MODEL, round_context, round_prompt
 
@@ -530,14 +531,7 @@ def process_locked(repo, comment, number):
             )
         )
         marker = f"<!-- babysitpr:v2 {job} completed {receipt} -->"
-        heading = f"PR-Agent · {req['sha'][:12]} · {req['scope']} · {req['mode']}"
-        if req.get("policy") == 4:
-            heading += f" · V3 · {MODEL} · {EFFORT}"
-        if len(markdown.encode()) + len(marker) > 64000:
-            markdown = (
-                f"Review exceeds comment limit. {len(report['review']['key_issues_to_review'])} findings in receipt."
-            )
-        message = f"{heading}\n\n{markdown}\n\n{marker}"
+        message = review_comment(req, report, marker)
     except QuotaExceeded:
         print(f"Deferred {repo}#{number} after Codex quota limit", flush=True)
         return False

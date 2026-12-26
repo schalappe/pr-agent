@@ -123,6 +123,17 @@ This consumes the signed-in Codex quota. It never posts to GitHub. The case inpu
 only synthetic patches and intent. Inspect the evidence alongside the pattern scores.
 These controls measure decisions on the supplied patches, not all defects in the historical PRs.
 
+## GitHub comments
+
+Completed v2 reviews group major and critical findings by file. The file links point
+to the reviewed commit. When several files each have a single finding, expand a
+file to see the diagnosis and suggested fix. Findings on the same line share a link
+and keep separate evidence. Ticket checks and coverage appear below the findings
+when available. A review without major or critical findings does not authorize a merge.
+
+The footer identifies the commit, scope, mode and review passes. The signed receipt
+still ends the comment. The CLI preview and offline replay retain their original format.
+
 ## Protocol and recovery
 
 The timer polls paginated issue comments every 30 seconds when idle, starting one day back on
