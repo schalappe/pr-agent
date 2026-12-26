@@ -136,10 +136,13 @@ def test_crash_before_patch_resumes_without_rereview(monkeypatch, tmp_path, req,
     execute.assert_called_once()
     assert api.call_args_list[2] == api.call_args_list[-1]
     result = api.call_args.args[-1]
-    assert "## Native review" in result
+    assert result.startswith("body=**PR-Agent** · No major or critical findings.")
+    assert "## Native review" not in result
+    assert result.endswith(" -->")
     raw, signature = map(base64.b64decode, result.split()[-2].split("."))
     key.public_key().verify(signature, raw)
     decoded = json.loads(zlib.decompress(raw))
+    assert "markdown" not in decoded["report"]
     assert decoded["request"] == req
     assert decoded["comment"] == comment["id"]
 
