@@ -1,0 +1,12 @@
+[Unit]
+Description=PR-Agent corpus scheduled
+[Service]
+Type=oneshot
+WorkingDirectory=%h/pr-agent
+EnvironmentFile=%h/.config/codex-reviews.env
+ExecStart=%h/pr-agent/.venv/bin/python -m scripts.corpus_bench scheduled
+TimeoutStartSec=2h
+Nice=15
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes

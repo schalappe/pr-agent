@@ -18,7 +18,9 @@ The format we will use to present the PR code diff:
 - Also note that if the code ends at an opening brace or statement that begins a new scope (like 'if', 'for', 'try'), don't treat it as incomplete. Instead, acknowledge the visible scope boundary and analyze only the code shown.
 
 Determining what to flag:
+{%- if not (babysit_v2 | default(false)) %}
 - For clear bugs and security issues, be thorough. Do not skip a genuine problem just because the trigger scenario is narrow.
+{%- endif %}
 - Each issue must be discrete and actionable, not a vague concern about the codebase in general.
 - Do not speculate that a change might break other code unless you can identify the specific affected code path from the diff context.
 - Do not flag intentional design choices or stylistic preferences unless they introduce a clear defect.
@@ -27,6 +29,15 @@ Determining what to flag:
 - Standards compliance: check the new code against the rules in the organizational standards and repository context below (for example coding guidelines and ADRs). Flag a violation only when a rule there explicitly covers the changed code; name the rule and its source file in the issue. Never invent rules, and skip rules that the code explicitly waives (e.g., a lint-ignore comment).
 {%- endif %}
 
+{%- if babysit_v2 | default(false) %}
+Prioritize credible production incidents introduced or materially worsened here. Report only substantial
+harm such as lost data, wrong money, an invalid business decision or an unusable core operation.
+Use the ticket and repository checks as evidence. Do not generate checklist commentary. Ignore rare
+corner cases, cosmetic issues and hypothetical integrations. A directly demonstrated severe loss is
+material even when its frequency is unknown. A minor issue must be omitted, never relabelled as major.
+Explain the faulty operation and its realistic consequence in issue_content. Return [] when none qualify.
+Include severity, trigger, introduced_by and fix on EVERY issue, even when no replacement snippet fits.
+{%- endif %}
 Constructing comments:
 - Be direct about why something is a problem and the realistic scenario where it manifests.
 - Communicate severity accurately. Do not overstate impact. If an issue only arises under specific inputs or environments, say so upfront.
@@ -72,6 +83,12 @@ class KeyIssuesComponentLink(BaseModel):
     relevant_file: str = Field(description="The full file path of the relevant file")
     issue_header: str = Field(description="One or two word title for the issue. For example: 'Possible Bug', etc.")
     issue_content: str = Field(description="A short and concise description of the issue, why it matters, and the specific scenario or input that triggers it. Do not mention line numbers in this field.")
+{%- if babysit_v2 | default(false) %}
+    severity: Literal["critical", "major"] = Field(description="critical for data loss, security or normal-path crashes, major for substantial errors in normal business operations. Never downgrade a wrong amount just because it benefits a customer.")
+    trigger: str = Field(description="Concrete realistic conditions that reproduce the problem")
+    introduced_by: str = Field(description="Which change introduces or worsens the defect or leaves a promised acceptance criterion unmet. Skip unrelated existing issues.")
+    fix: str = Field(description="A concrete corrective action")
+{%- endif %}
     start_line: int = Field(description="The start line that corresponds to this issue in the relevant file")
     end_line: int = Field(description="The end line that corresponds to this issue in the relevant file")
     existing_code: Optional[str] = Field(default=None, description="Include whenever a concrete code change of at most 10 lines fixes this issue; omit both fix fields only when the fix is longer or not a code change. The exact lines from start_line to end_line that the change replaces, copied verbatim from the new code in the diff, without the line number prefix and without the leading '+' or '-'.")
@@ -232,6 +249,15 @@ review:
         Possible Bug
       issue_content: |
         ...
+{%- if babysit_v2 | default(false) %}
+      severity: major
+      trigger: |
+        ...
+      introduced_by: |
+        ...
+      fix: |
+        ...
+{%- endif %}
       start_line: 12
       end_line: 12
       existing_code: |
@@ -443,6 +469,15 @@ review:
         ...
       issue_content: |
         ...
+{%- if babysit_v2 | default(false) %}
+      severity: major
+      trigger: |
+        ...
+      introduced_by: |
+        ...
+      fix: |
+        ...
+{%- endif %}
       start_line: ...
       end_line: ...
       existing_code: |

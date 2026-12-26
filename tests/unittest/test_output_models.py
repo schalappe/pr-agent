@@ -24,6 +24,7 @@ from pr_agent.algo.output_models import (
     PRReview,
     PRType,
     RelevantSection,
+    RemoteFinding,
     Review,
     SubPR,
     TicketCompliance,
@@ -390,7 +391,7 @@ def _model_type_signature(annotation):
 
 
 PROMPT_MODELS = {
-    "pr_reviewer_prompts.toml": {"SubPR": SubPR, "KeyIssuesComponentLink": KeyIssuesComponentLink,
+    "pr_reviewer_prompts.toml": {"SubPR": SubPR, "KeyIssuesComponentLink": RemoteFinding,
                                   "TodoSection": TodoSection, "TicketCompliance": TicketCompliance,
                                   "ContributionTimeCostEstimate": ContributionTimeCostEstimate,
                                   "FailureMode": FailureMode, "Review": Review,

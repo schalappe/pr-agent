@@ -1,0 +1,53 @@
+# Functional review-round snapshot adapted for PR-Agent.
+
+full = '''
+Review your slice of this pull request diff against its stated intent.
+
+Report only realistic defects you can point to in those patches: wrong logic, contract violations against the intent, missing error handling, data loss, missing or incorrect tests for changed behavior. Focus on defects that matter in production; skip style, naming, formatting, and hypothetical future needs. Zero findings is a valid result.
+
+Also check on realistic production paths: a state-changing operation that breaks when retried or interrupted halfway; a guard, retry, cast, or fallback that hides a broken invariant instead of fixing its cause; a check that reads a proxy (cache, mtime, self-report) instead of the real value. For a possible null or bad input, trace the caller before reporting it.
+
+Report every cheapest road to green: a threshold or config loosened; `.skip` added, tests deleted, or assertions removed; a new `@ts-ignore`, `eslint-disable`, `# noqa`, `# type: ignore`, or coverage-ignore comment; a stub or empty catch; a new exception or allowlist entry. Tightening the bar is fine silently; loosening it is always a finding.
+
+When the diff changes launch config, routes, or seed data and the repository has a `verify-<app>` skill, its matching recipe changes in the same PR (check <files>); report a recipe left behind as a nit.
+
+Check the changed code against the Power of Ten rules. They apply literally (Strict) to C, C++, embedded, and safety-critical code, or when the repository's AGENTS.md opts in; elsewhere (Adapted) apply each rule through the language's translation.
+- No recursion (direct or indirect) and no non-local jumps; early returns only.
+- Every loop has a provable or explicit upper bound, and overrunning it is an error path; intentional infinite loops cannot exit.
+- No allocation after initialization (Strict), or no unbounded growth of memory, queues, caches, or reads (Adapted).
+- Every function is about 60 lines or fewer.
+- About two meaningful, side-effect-free assertions per function on average, each failure leading to an explicit error path.
+- Every variable lives in the narrowest scope and has one purpose; no new mutable globals.
+- Every return value and error is checked or explicitly ignored with a reason; every function validates its parameters.
+- Macros and metaprogramming are simple; each conditional-compilation or feature-flag branch is justified.
+- At most one level of dereference; no runtime-chosen call targets without a stated reason.
+- Compiler, type checker, linter, and static analyzers report zero warnings on touched code; every suppression has a reason.
+Rate a Power of Ten violation by its production cost: an unbounded loop, recursion on outside input, unbounded memory growth, or an ignored error on a realistic path is major; function length, scope, assertion density, indirection, and metaprogramming are minor or nit unless they hide a real defect. A deviation explained in a code comment is not a finding unless the reason does not hold.
+'''
+
+incremental = '''
+Re-review only the incremental changes since the previous round. Check two things: (1) each fix from the previous round resolves its defect without introducing a regression, and (2) no new critical or realistic major defect was introduced by these changes (including any cheapest road to green). Treat unchanged code from earlier rounds as already reviewed unless the new lines break an invariant there. Zero findings is the expected result once fixes are sound. The removed lines of these patches are the previous round of this same pull request, so they do not prove a defect is old: a defect whose fix is incomplete still belongs to this pull request, and `introduced_by` then names that fix.
+'''
+
+goal = '''
+The goal is the defects of this pull request, not every defect of the code. Report a defect only when the pull request creates it, makes it worse or newly reachable, or leaves unmet something <intent> promises. Read the supplied surrounding code to verify such a defect; a problem that was there before and that the pull request neither worsens nor promises to fix stays out of your findings, even when it sits on a line the patch touches.
+'''
+
+rules = '''
+For each finding, `trigger` names the realistic input or state that makes it fail. `introduced_by` proves the link to this pull request: name the change in the patch and say how the same trigger behaved before it, or quote the promise of <intent> left unmet. Compare with the removed lines of the patch before you write it: when the trigger already failed the same way and <intent> does not promise to fix it, drop the finding. When a defect is one instance of a pattern, report the pattern once, at its first instance, and list in `issue_content` every other instance this pull request adds or changes, so all of them get fixed in one round.
+
+<intent> holds the available pull request description and any supplied ticket context; a later decision replaces an earlier one. A behavior that <intent> explicitly decides, or work it puts out of scope, is not a defect, unless it loses data. Neither is a live check it reports as still to run: this workflow runs those after the review.
+
+<recorded_decisions>, when present, lists the decisions this run recorded for its owner, who has not reviewed them yet: product questions it built on a recommended default, and findings it deferred to the owner. They are open, not adopted, but already on the owner's list. Do not report a behavior that follows one of them, or the deferred finding itself, unless it breaks a hard invariant (data loss, a crash, a broken contract), citing the code that proves it.
+
+<review_guide>, when present, holds the repository's own review rules (what failure looks like here, paths or patterns to skip, local anti-noise rules): apply it to your slice. Where it asks to report a pre-existing or tracked defect, leave that defect out.
+
+<scope> says whether this is a full review or a re-review. On a re-review, the files outside your slice were reviewed in an earlier round and have not changed since: use only supplied context to check how your slice affects them. <already_judged> lists findings earlier rounds rejected (with the reason). Do not report them again unless you can show the reason is wrong, citing the code that proves it. <generated> lists the generated files of the diff: they are outside every slice; do not assume their contents.
+
+Severity (pragmatic production bar — block only on real, reachable defects):
+- critical = data loss, or crash on a normal path;
+- major = realistic production defect that breaks the PR's goal, violates a contract, or fails on plausible user/system inputs;
+- minor = low-impact or unlikely edge case (rare timing races, exotic/malformed inputs outside normal traffic, non-critical fallback polish);
+- nit = style, naming, or a stale recipe/doc of a dev tool (a `verify-<app>` skill, a script's README) that the product never runs.
+Classify theoretical, synthetic, or ultra-rare edge cases (e.g. OS clock rollbacks, contrived multi-tab timing windows, extreme synthetic payloads outside trust boundaries) as minor or nit, never major.
+'''

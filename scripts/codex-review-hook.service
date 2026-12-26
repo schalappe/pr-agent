@@ -1,0 +1,15 @@
+[Unit]
+Description=Private Tailscale review notifications
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+WorkingDirectory=%h/pr-agent
+EnvironmentFile=%h/.config/codex-reviews.env
+ExecStart=%h/pr-agent/.venv/bin/python -m scripts.review_hook
+Restart=always
+RestartSec=5
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+[Install]
+WantedBy=default.target

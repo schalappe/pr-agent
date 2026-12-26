@@ -1,0 +1,10 @@
+[Unit]
+Description=Process explicit draft review requests with PR-Agent
+[Service]
+Type=oneshot
+WorkingDirectory=%h/pr-agent
+EnvironmentFile=%h/.config/codex-reviews.env
+ExecStart=%h/pr-agent/.venv/bin/python -m scripts.review_worker
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes

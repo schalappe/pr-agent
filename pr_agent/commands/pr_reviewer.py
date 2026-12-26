@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import datetime
+import os
 import re
 import threading
 from dataclasses import replace
@@ -49,6 +50,7 @@ from pr_agent.algo.markdown_span import _markdown_code_span
 from pr_agent.algo.merge_verdict import compute_merge_verdict
 from pr_agent.algo.output_models import (
     PRReview,
+    RemotePRReview,
     finding_confidence,
     parse_artifact_findings,
     parse_failure_modes,
@@ -422,6 +424,7 @@ class PRReviewer:
             "language": self.main_language,
             "diff": "",  # empty diff for initial calculation
             "num_pr_files": self.git_provider.get_num_of_files(),
+            "babysit_v2": self._uses_remote_review(),
             "num_max_findings": get_settings().pr_reviewer.num_max_findings,
             "require_score": get_settings().pr_reviewer.require_score_review,
             "require_tests": get_settings().pr_reviewer.require_tests_review,
@@ -441,7 +444,8 @@ class PRReviewer:
             'require_security_review': get_settings().pr_reviewer.require_security_review,
             'require_todo_scan': get_settings().pr_reviewer.get("require_todo_scan", False),
             'min_finding_confidence': get_min_finding_confidence(),
-            "extra_instructions": self._extra_instructions(),
+            "extra_instructions": (self.ai_handler.rules if self._uses_remote_review()
+                                   and self.ai_handler.rules else self._extra_instructions()),
             "artifact_context": get_artifact_context("pr_reviewer"),
             "skills_context": get_skills_context(),
             "repo_context": build_repo_context(self.git_provider),
@@ -475,11 +479,15 @@ class PRReviewer:
             return review_extra
         return f"{review_extra}\n\n{suggestions_extra}" if review_extra else suggestions_extra
 
+    def _uses_remote_review(self):
+        return getattr(getattr(self, "ai_handler", None), "v2", False) is True
+
     def parse_incremental(self, args: list[str]):
         is_incremental = False
         if args and len(args) >= 1:
             arg = args[0]
-            if arg == "-i" and not hosted_markdown_export.get():
+            if arg == "-i" and (not hosted_markdown_export.get() or (
+                    os.getenv("BABYSIT_V2") == "1" and os.getenv("BABYSIT_SINCE"))):
                 is_incremental = True
         incremental = IncrementalPR(is_incremental)
         return incremental
@@ -1762,6 +1770,7 @@ class PRReviewer:
         predictions = await run_chunk_batch(
             pending_indices,
             _run_chunk,
+            parallel=os.getenv("BABYSIT_SERIAL_CHUNKS") != "1",
             stagger_first=self.ai_handler.prompt_cache_active(model, prompt_tokens=budget_tokens),
             reporter=self._chunk_progress,
         )
@@ -1780,7 +1789,9 @@ class PRReviewer:
                 get_logger().warning(f"Failed to parse review chunk {chunk_index + 1}; retrying it with fallback",
                                      artifact={"error": error})
                 continue
-            self._validate_review_schema(data)
+            if not self._validate_review_schema(data) and getattr(self, "vars", {}).get("babysit_v2") is True:
+                chunk_errors.append(ValueError(f"Malformed review chunk {chunk_index + 1}"))
+                continue
             chunk_results[chunk_index] = (prediction, data, model)
         self._chunked_results = chunk_results
         if original_plan is not None and len(chunk_results) == len(original_plan[1]):
@@ -2020,7 +2031,8 @@ class PRReviewer:
     def _validate_review_schema(self, data: object) -> bool:
         is_valid = True
         try:
-            PRReview.model_validate(data)
+            schema = RemotePRReview if self._uses_remote_review() else PRReview
+            schema.model_validate(data)
         except ValidationError as error:
             is_valid = False
             for err in error.errors():
@@ -2101,7 +2113,8 @@ class PRReviewer:
                         or _is_merge_recommendation_checks_key(k)]:
                 data["review"].pop(key)
         if self.prediction_data is None:
-            self._validate_review_schema(data)
+            if not self._validate_review_schema(data) and getattr(self, "vars", {}).get("babysit_v2") is True:
+                raise ValueError("Malformed Codex review")
             self._filter_low_confidence_findings(data)
         if isinstance(data, dict) and isinstance(data.get("review"), dict) and "failure_modes" in data["review"]:
             data["review"]["failure_modes"] = parse_failure_modes(data["review"]["failure_modes"])
@@ -2241,6 +2254,19 @@ class PRReviewer:
                 "files_not_reviewed": list(self.remaining_files_list or []),
                 "files_partially_reviewed": list(self.partial_files_list or []),
             }
+            if self._uses_remote_review():
+                # Preserve findings beyond the public summary limit on chunked reviews.
+                if self.review_all_issues is not None:
+                    structured_data["review"]["key_issues_to_review"] = copy.deepcopy(self.review_all_issues)
+                structured_data["audit"] = {
+                    "head": self._review_head_sha(),
+                    "since": self.incremental.last_seen_commit_sha if incremental_scope else None,
+                    "files": sorted(self.ai_handler.sent),
+                    "opened": sorted(self.ai_handler.opened),
+                    "filtered": sorted(set(filtered_names or [])),
+                    "model": self.ai_handler.model,
+                    "effort": self.ai_handler.effort,
+                }
             self._structured_review_data = structured_data
             if self._prepare_cancelled():
                 return ""

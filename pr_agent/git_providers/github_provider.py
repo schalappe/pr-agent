@@ -436,7 +436,7 @@ class GithubProvider(GitProvider):
             return
 
         self.previous_review = self.get_previous_review(full=True, incremental=True)
-        if self.previous_review:
+        if self.previous_review or (os.getenv("BABYSIT_V2") == "1" and os.getenv("BABYSIT_SINCE")):
             self.incremental.commits_range = self.get_commit_range()
             if self.incremental.commits_range and self.incremental.last_seen_commit is None:
                 # Every commit post-dates the review (e.g. the branch was fully rebased), so there
@@ -479,6 +479,15 @@ class GithubProvider(GitProvider):
         return committer_date or commit.commit.author.date
 
     def get_commit_range(self):
+        # An edited persistent comment's creation time may precede several reviewed rounds.
+        baseline = os.getenv("BABYSIT_SINCE") if os.getenv("BABYSIT_V2") == "1" else None
+        if baseline:
+            for index, commit in enumerate(self.pr_commits[:-1]):
+                if commit.sha == baseline:
+                    self.incremental.last_seen_commit = commit
+                    self.incremental.first_new_commit = self.pr_commits[index + 1]
+                    return self.pr_commits[index + 1:]
+            raise ValueError("Incremental baseline no longer in PR history")
         last_review_time = self.previous_review.created_at
         first_new_commit_index = None
         for index in range(len(self.pr_commits) - 1, -1, -1):

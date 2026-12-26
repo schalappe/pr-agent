@@ -1,0 +1,8 @@
+[Unit]
+Description=Look for pending draft review requests
+[Timer]
+OnStartupSec=10
+OnUnitInactiveSec=30
+AccuracySec=3
+[Install]
+WantedBy=timers.target

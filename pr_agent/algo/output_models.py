@@ -190,6 +190,35 @@ class PRReview(BaseModel):
     review: Review
 
 
+class RawRemoteFinding(KeyIssuesComponentLink):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    severity: Literal["critical", "major", "minor", "nit"]
+    trigger: str = Field(min_length=1)
+    introduced_by: str = Field(min_length=1)
+    fix: str = Field(min_length=1)
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _strip_severity(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class RemoteFinding(RawRemoteFinding):
+    """The contract requested in the prompt and enforced on published findings."""
+
+    severity: Literal["critical", "major"]
+
+
+class RemoteReview(Review):
+    # A pass may return a lower rating. Validate it before reconciling independent ratings.
+    key_issues_to_review: list[RawRemoteFinding]
+
+
+class RemotePRReview(PRReview):
+    review: RemoteReview
+
+
 class PRType(StrEnum):
     BUG_FIX = "Bug fix"
     TESTS = "Tests"

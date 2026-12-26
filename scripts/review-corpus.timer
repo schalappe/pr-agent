@@ -1,0 +1,8 @@
+[Unit]
+Description=Periodic PR-Agent corpus collect
+[Timer]
+OnStartupSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

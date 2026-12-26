@@ -13,6 +13,7 @@ from starlette_context import context
 
 from pr_agent.agent.command_registry import COMMAND_SPECS
 from pr_agent.agent.pr_agent import PRAgent, commands, parse_command
+from pr_agent.algo.ai_handlers.codex_ai_handler import CodexAIHandler
 from pr_agent.agent.request_policy import RequestOutcome
 from pr_agent.algo.ai_handlers.litellm_helpers import (
     DEFAULT_CALLBACK_TIMEOUT_SECONDS,
@@ -335,11 +336,12 @@ def run(inargs=None, args=None):
                 # Repo settings and user arguments are applied inside PRAgent. The final
                 # override keeps the review unpublished regardless of their values.
                 command_args.append("--config.publish_output=false")
+            agent = PRAgent(ai_handler=CodexAIHandler) if os.getenv("PR_AGENT_USE_CODEX") == "1" else PRAgent()
             if args.issue_url:
-                result = await PRAgent().handle_request(args.issue_url, [command] + command_args)
+                result = await agent.handle_request(args.issue_url, [command] + command_args)
             else:
                 target = args.pr_url or "local_diff"
-                result = await PRAgent().handle_request(target, [command] + command_args)
+                result = await agent.handle_request(target, [command] + command_args)
             if result is RequestOutcome.SKIPPED:
                 # No command ran, so there are no command callbacks or failures to drain.
                 return RequestOutcome.SKIPPED, False, None
